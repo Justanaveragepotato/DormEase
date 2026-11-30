@@ -86,7 +86,7 @@ public class DormEaseGUI extends JFrame {
 
         setSize(1100, 760);
         setLocationRelativeTo(null);
-        setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+        setDefaultCloseOperation(JFrame.DO_NOTHING_ON_CLOSE);
         addWindowListener(new SaveOnClose());
 
         buildUi();
@@ -208,6 +208,7 @@ public class DormEaseGUI extends JFrame {
             int capacity = (Integer) capacitySpinner.getValue();
 
             if (roomManager.addRoom(new Room(number, type, capacity))) {
+                waitingList.processWaitingList(roomManager);
                 numberField.setText("");
                 saveData();
             }
@@ -555,7 +556,6 @@ public class DormEaseGUI extends JFrame {
 
         if (user == null) {
             loginMessage.setText("Invalid username or password.");
-            System.out.println("Invalid login attempt for: " + username);
             return;
         }
 
@@ -874,6 +874,11 @@ public class DormEaseGUI extends JFrame {
 
         int requestIndex = visibleRequestIndices.get(row);
         transferManager.reviewRequest(requestIndex, approve, roomManager);
+
+        if (approve) {
+            waitingList.processWaitingList(roomManager);
+        }
+
         saveData();
 
         refreshRequests();
@@ -1172,7 +1177,12 @@ public class DormEaseGUI extends JFrame {
     }
 
     private void saveData() {
-        fileManager.saveData(students, roomManager, transferManager);
+        fileManager.saveData(
+            students,
+            roomManager,
+            transferManager,
+            waitingList
+        );
     }
 
     private void showCard(String name) {
@@ -1221,11 +1231,21 @@ public class DormEaseGUI extends JFrame {
     private class SaveOnClose extends WindowAdapter {
 
         private static final long serialVersionUID = 1L;
+        private boolean closing = false;
 
         @Override
-        public void windowClosed(WindowEvent e) {
-            saveData();
-            System.setOut(originalOut);
+        public void windowClosing(WindowEvent e) {
+            if (closing) {
+                return;
+            }
+
+            closing = true;
+            try {
+                saveData();
+            } finally {
+                System.setOut(originalOut);
+                dispose();
+            }
         }
     }
 }

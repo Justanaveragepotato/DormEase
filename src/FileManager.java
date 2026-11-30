@@ -1,13 +1,15 @@
-
 import java.io.*;
 import java.nio.file.*;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.Map;
 
 public class FileManager {
 
     private final File studentFile;
     private final File roomFile;
     private final File transferFile;
+    private final File waitingFile;
 
     public FileManager() {
         this(null);
@@ -23,6 +25,7 @@ public class FileManager {
         this.studentFile = new File(dir, "students.txt");
         this.roomFile = new File(dir, "rooms.txt");
         this.transferFile = new File(dir, "transfer_requests.txt");
+        this.waitingFile = new File(dir, "waiting_list.txt");
     }
 
     private File resolveDataDir() {
@@ -42,6 +45,7 @@ public class FileManager {
             File codeFile = codePath.toFile();
             codeDir = codeFile.isFile() ? codeFile.getParentFile() : codeFile;
         } catch (Exception ignored) {
+            // Fall back to the current working directory if the code source is unavailable.
         }
 
         File[] candidates = {
@@ -66,7 +70,8 @@ public class FileManager {
     private boolean hasAnyDataFile(File dir) {
         return new File(dir, "students.txt").exists() ||
             new File(dir, "rooms.txt").exists() ||
-            new File(dir, "transfer_requests.txt").exists();
+            new File(dir, "transfer_requests.txt").exists() ||
+            new File(dir, "waiting_list.txt").exists();
     }
 
     public boolean hasSavedData() {
@@ -82,24 +87,36 @@ public class FileManager {
         RoomManager roomManager,
         TransferRequestManager transferManager
     ) {
+        saveData(students, roomManager, transferManager, null);
+    }
+
+    public void saveData(
+        ArrayList<Student> students,
+        RoomManager roomManager,
+        TransferRequestManager transferManager,
+        WaitingListManager waitingList
+    ) {
 
         Path studentTemp = toTempPath(studentFile);
         Path roomTemp = toTempPath(roomFile);
         Path transferTemp = toTempPath(transferFile);
+        Path waitingTemp = toTempPath(waitingFile);
 
         try {
             writeStudents(studentTemp, students);
             writeRooms(roomTemp, roomManager);
             writeTransfers(transferTemp, transferManager);
+            writeWaitingList(waitingTemp, waitingList);
 
             replaceFile(studentTemp, studentFile);
             replaceFile(roomTemp, roomFile);
             replaceFile(transferTemp, transferFile);
+            replaceFile(waitingTemp, waitingFile);
 
             System.out.println("Data saved successfully!");
 
         } catch (IOException e) {
-            cleanupTempFiles(studentTemp, roomTemp, transferTemp);
+            cleanupTempFiles(studentTemp, roomTemp, transferTemp, waitingTemp);
             System.out.println("Error saving data: " + e.getMessage());
         }
     }
@@ -165,6 +182,24 @@ public class FileManager {
         }
     }
 
+    private void writeWaitingList(
+        Path path,
+        WaitingListManager waitingList
+    ) throws IOException {
+
+        try (BufferedWriter writer = Files.newBufferedWriter(path)) {
+
+            if (waitingList == null) {
+                return;
+            }
+
+            for (Student student : waitingList.getWaitingStudents()) {
+                writer.write(student.getUserId());
+                writer.newLine();
+            }
+        }
+    }
+
     private void replaceFile(Path temp, File target) throws IOException {
 
         Path targetPath = target.toPath();
@@ -186,6 +221,7 @@ public class FileManager {
             try {
                 Files.deleteIfExists(temp);
             } catch (IOException ignored) {
+                // Best-effort cleanup only; the save error has already been reported.
             }
         }
     }
@@ -200,15 +236,32 @@ public class FileManager {
         LoginManager loginManager,
         TransferRequestManager transferManager
     ) {
+        loadData(students, roomManager, loginManager, transferManager, null);
+    }
 
-        loadRooms(roomManager);
+    public void loadData(
+        ArrayList<Student> students,
+        RoomManager roomManager,
+        LoginManager loginManager,
+        TransferRequestManager transferManager,
+        WaitingListManager waitingList
+    ) {
+
+        Map<String, Boolean> roomAvailability = new HashMap<>();
+
+        loadRooms(roomManager, roomAvailability);
         loadStudents(students, roomManager, loginManager);
+        applyRoomAvailability(roomManager, roomAvailability);
         loadTransferRequests(students, transferManager);
+        loadWaitingList(students, waitingList);
 
         System.out.println("Data loading completed.");
     }
 
-    private void loadRooms(RoomManager roomManager) {
+    private void loadRooms(
+        RoomManager roomManager,
+        Map<String, Boolean> roomAvailability
+    ) {
 
         try (BufferedReader reader =
                  new BufferedReader(new FileReader(roomFile))) {
@@ -216,7 +269,7 @@ public class FileManager {
             String line;
 
             while ((line = reader.readLine()) != null) {
-                parseRoomLine(line, roomManager);
+                parseRoomLine(line, roomManager, roomAvailability);
             }
 
         } catch (FileNotFoundException e) {
@@ -226,7 +279,23 @@ public class FileManager {
         }
     }
 
-    private void parseRoomLine(String line, RoomManager roomManager) {
+    private void applyRoomAvailability(
+        RoomManager roomManager,
+        Map<String, Boolean> roomAvailability
+    ) {
+        for (Room room : roomManager.getRooms()) {
+            Boolean available = roomAvailability.get(room.getRoomNumber());
+            if (available != null) {
+                room.setAvailable(available);
+            }
+        }
+    }
+
+    private void parseRoomLine(
+        String line,
+        RoomManager roomManager,
+        Map<String, Boolean> roomAvailability
+    ) {
 
         String[] data = line.split("\\|", -1);
 
@@ -262,11 +331,13 @@ public class FileManager {
         }
 
         Room room = new Room(roomNumber, data[1], capacity);
-        room.setAvailable(available);
 
         if (!roomManager.restoreRoom(room)) {
             System.out.println("Skipping room " + roomNumber + ": duplicate or invalid room.");
+            return;
         }
+
+        roomAvailability.put(roomNumber, available);
     }
 
     private void loadStudents(
@@ -432,6 +503,57 @@ public class FileManager {
             data[2],
             data[3]
         );
+    }
+
+    private void loadWaitingList(
+        ArrayList<Student> students,
+        WaitingListManager waitingList
+    ) {
+
+        if (waitingList == null) {
+            return;
+        }
+
+        try (BufferedReader reader =
+                 new BufferedReader(new FileReader(waitingFile))) {
+
+            String line;
+
+            while ((line = reader.readLine()) != null) {
+                String id = ValidationUtils.trimToNull(line);
+
+                if (id == null) {
+                    continue;
+                }
+
+                Student student = findStudentById(students, id);
+
+                if (student != null &&
+                    "Not Assigned".equals(student.getAssignedRoom())) {
+
+                    waitingList.addToWaitingList(student);
+                }
+            }
+
+        } catch (FileNotFoundException e) {
+            rebuildWaitingList(students, waitingList);
+        } catch (IOException e) {
+            System.out.println(
+                "Error loading waiting list: " + e.getMessage()
+            );
+            rebuildWaitingList(students, waitingList);
+        }
+    }
+
+    private void rebuildWaitingList(
+        ArrayList<Student> students,
+        WaitingListManager waitingList
+    ) {
+        for (Student student : students) {
+            if ("Not Assigned".equals(student.getAssignedRoom())) {
+                waitingList.addToWaitingList(student);
+            }
+        }
     }
 
     private Student findStudentById(ArrayList<Student> students, String id) {

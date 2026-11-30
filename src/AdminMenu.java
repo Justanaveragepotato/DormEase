@@ -274,7 +274,6 @@ public class AdminMenu {
     // REGISTER STUDENT
     // =====================================
 
-    
     private void registerStudent(
         Scanner scanner,
         ArrayList<Student> students,

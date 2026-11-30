@@ -1,0 +1,175 @@
+classDiagram
+    direction LR
+
+    class User {
+        <<abstract>>
+        -String userId
+        -String name
+        -String username
+        -String password
+        +login(String username, String password) boolean
+        +getRole() String
+    }
+
+    class Student {
+        -String course
+        -String yearLevel
+        -String assignedRoom
+        -String preferredRoomType
+        +setAssignedRoom(String assignedRoom) void
+        +setPreferredRoomType(String preferredRoomType) boolean
+        +getRole() String
+    }
+
+    class Administrator {
+        -String adminPosition
+        +getAdminPosition() String
+        +getRole() String
+    }
+
+    class Room {
+        -String roomNumber
+        -String roomType
+        -int capacity
+        -ArrayList~Student~ occupants
+        -boolean available
+        +addStudent(Student student) boolean
+        +removeStudent(Student student) boolean
+        +isAvailable() boolean
+        +getAvailableBeds() int
+    }
+
+    class RoomManager {
+        -ArrayList~Room~ rooms
+        +addRoom(Room room) boolean
+        +findRoom(String roomNumber) Room
+        +assignRoom(Student student) boolean
+        +manuallyAssignRoom(Student student, String roomNumber) boolean
+        +removeStudentFromRoom(Student student) boolean
+        +transferStudent(Student student, String preferredRoomType) boolean
+    }
+
+    class WaitingListManager {
+        -Queue~Student~ waitingStudents
+        +addToWaitingList(Student student) void
+        +removeFromWaitingList(Student student) boolean
+        +processWaitingList(RoomManager roomManager) void
+    }
+
+    class TransferRequest {
+        -Student student
+        -String preferredRoomType
+        -String reason
+        -String status
+        +setStatus(String status) void
+        +displayRequest() void
+    }
+
+    class TransferRequestManager {
+        -ArrayList~TransferRequest~ requests
+        +submitRequest(Student student, String preferredRoomType, String reason) void
+        +reviewRequest(int requestIndex, boolean approve, RoomManager roomManager) void
+        +restoreRequest(Student student, String preferredRoomType, String reason, String status) void
+        +removeStudentRequests(Student student) void
+    }
+
+    class LoginManager {
+        -ArrayList~User~ users
+        +addUser(User user) boolean
+        +usernameExists(String username) boolean
+        +authenticate(String username, String password) User
+        +removeUser(User user) boolean
+    }
+
+    class FileManager {
+        -File studentFile
+        -File roomFile
+        -File transferFile
+        -File waitingFile
+        +hasSavedData() boolean
+        +saveData(students, roomManager, transferManager, waitingList) void
+        +loadData(students, roomManager, loginManager, transferManager, waitingList) void
+    }
+
+    class SystemInitializer {
+        +initialize(students, loginManager, roomManager, waitingList, transferManager, fileManager) Administrator
+    }
+
+    class AdminMenu {
+        +run(scanner, roomManager, waitingList, students, transferManager, loginManager) void
+    }
+
+    class StudentMenu {
+        +run(scanner, student, roomManager, transferManager) void
+    }
+
+    class DormEaseGUI {
+        -ArrayList~Student~ students
+        -LoginManager loginManager
+        -RoomManager roomManager
+        -WaitingListManager waitingList
+        -TransferRequestManager transferManager
+        -FileManager fileManager
+        +login() void
+        +saveData() void
+        +refreshAllAdmin() void
+        +reviewSelectedRequest(boolean approve) void
+    }
+
+    class GuiOutput {
+        -JTextArea area
+        +write(int b) void
+        +flush() void
+        +close() void
+    }
+
+    class ValidationUtils {
+        <<final>>
+        +normalizeRoomType(String roomType) String
+        +isValidRoomType(String roomType) boolean
+        +isValidField(String value) boolean
+        +parseInt(String value) Integer
+        +parseBoolean(String value) Boolean
+    }
+
+    class Main {
+        +main(String[] args) void
+    }
+
+    class GuiMain {
+        +main(String[] args) void
+    }
+
+    User <|-- Student
+    User <|-- Administrator
+
+    LoginManager "1" *-- "0..*" User : accounts
+    RoomManager "1" *-- "0..*" Room : rooms
+    Room "1" o-- "0..*" Student : occupants
+    WaitingListManager "1" o-- "0..*" Student : queue
+    TransferRequestManager "1" *-- "0..*" TransferRequest : requests
+    TransferRequest "1" --> "1" Student : submitted by
+
+    Main ..> SystemInitializer : uses
+    GuiMain ..> SystemInitializer : uses
+    GuiMain ..> DormEaseGUI : launches
+    SystemInitializer ..> FileManager : uses
+    SystemInitializer ..> LoginManager : uses
+    SystemInitializer ..> RoomManager : uses
+    SystemInitializer ..> WaitingListManager : uses
+    SystemInitializer ..> TransferRequestManager : uses
+
+    Main ..> AdminMenu : uses
+    Main ..> StudentMenu : uses
+
+    DormEaseGUI ..> LoginManager : uses
+    DormEaseGUI ..> RoomManager : uses
+    DormEaseGUI ..> WaitingListManager : uses
+    DormEaseGUI ..> TransferRequestManager : uses
+    DormEaseGUI ..> FileManager : saves through
+    DormEaseGUI ..> GuiOutput : redirects output
+
+    FileManager ..> ValidationUtils : validates records
+    Room ..> ValidationUtils : normalizes room types
+    AdminMenu ..> ValidationUtils : validates input
+    DormEaseGUI ..> ValidationUtils : validates input

@@ -1,4 +1,3 @@
-
 import java.util.ArrayList;
 
 public class RoomManager {
@@ -238,6 +237,13 @@ public class RoomManager {
             return false;
         }
 
+        String targetType = Room.normalizeRoomType(preferredRoomType);
+
+        if (targetType == null) {
+            System.out.println("Invalid room type! Allowed: Single, Double, Shared.");
+            return false;
+        }
+
         Room currentRoom = findRoom(student.getAssignedRoom());
 
         if (currentRoom == null) {
@@ -246,7 +252,6 @@ public class RoomManager {
         }
 
         Room destinationRoom = null;
-        Room sameTypeRoom = null;
 
         for (Room room : rooms) {
 
@@ -254,23 +259,14 @@ public class RoomManager {
                 continue;
             }
 
-            if (room.getRoomType().equalsIgnoreCase(preferredRoomType)) {
+            if (room.getRoomType().equalsIgnoreCase(targetType)) {
                 destinationRoom = room;
                 break;
             }
-
-            if (sameTypeRoom == null &&
-                room.getRoomType().equalsIgnoreCase(currentRoom.getRoomType())) {
-                sameTypeRoom = room;
-            }
         }
 
         if (destinationRoom == null) {
-            destinationRoom = sameTypeRoom;
-        }
-
-        if (destinationRoom == null) {
-            System.out.println("No suitable room available for transfer.");
+            System.out.println("No available room of the requested type.");
             return false;
         }
 

@@ -6,7 +6,7 @@
 
 ## 2. Project Description
 
-DormEase is a console-based Java application designed to help dormitory administrators manage student housing. It provides an organized system for student registration, room registration, room assignment, waiting list management, transfer requests, and persistent data storage.
+DormEase is a Java application with console and Swing GUI interfaces designed to help dormitory administrators manage student housing. It provides an organized system for student registration, room registration, room assignment, waiting list management, transfer requests, and persistent data storage.
 
 The system separates users into two roles:
 
@@ -63,7 +63,7 @@ DormEase addresses these problems by providing a centralized management system t
 - Prevention of duplicate student IDs and usernames.
 - Prevention of duplicate pending transfer requests.
 - Safe handling of malformed or corrupted saved records.
-- Text-file persistence for student, room, and transfer request records.
+- Text-file persistence for student, room, transfer request, and waiting-list records.
 - Atomic temporary-file replacement during data saving.
 - Automated validation and system-flow tests.
 
@@ -76,6 +76,7 @@ DormEase addresses these problems by providing a centralized management system t
   - `students.txt`
   - `rooms.txt`
   - `transfer_requests.txt`
+  - `waiting_list.txt`
 - **Testing:** Custom Java test runners
   - `ValidationTests.java`
   - `SystemTests.java`
@@ -85,8 +86,10 @@ DormEase addresses these problems by providing a centralized management system t
 
 | Member | Role |
 |---|---|
-| Justanaveragepotato | Project lead and main developer |
-| yhanji | Initial contributor / project setup |
+| Jhan Joren Bautista | Main application features, programming, validation, persistence, menus, testing, and system integration |
+| Brent Ian Percera | Initial project setup and base classes |
+| Jay Perez | Documentation, testing, and project support |
+| Dred Nhil Casao | Documentation, testing, and project support |
 
 ## 9. OOP Concepts Demonstrated
 
@@ -161,7 +164,7 @@ java SystemTests
 
 ```text
 ValidationTests: 68 passed, 0 failed
-SystemTests:     37 passed, 0 failed
+SystemTests:     60 passed, 0 failed
 ```
 
 ### E. Use a Custom Data Folder
@@ -184,30 +187,29 @@ The folder will be created automatically if it does not exist.
 
 ## 11. Sample Screenshots
 
-Screenshots of the running GUI can be placed inside the `screenshots/` folder and referenced below.
+Screenshots of the running GUI are included in the `screenshots/` folder and referenced below.
 
 ### Administrator Dashboard
 
-![Administrator Dashboard](screenshots/admin-dashboard.png)
+![Administrator Dashboard](screenshots/AdminDashboard/AdminRoomPage.png)
 
 ### Student Dashboard
 
-![Student Dashboard](screenshots/student-dashboard.png)
+![Student Dashboard](screenshots/StudentDashboard/StudentProfilePage.png)
 
 ### Room Assignment and Transfer Review
 
-![Room Assignment and Transfer Review](screenshots/room-transfer-review.png)
+![Room Assignment and Transfer Review](screenshots/AdminDashboard/AdminTransferReq.png)
 
 ## 12. Known Limitations
 
 - The GUI is a local Swing desktop interface, not a web or mobile application.
 - Passwords are stored in plain text in `students.txt`.
-- The default administrator account is currently hardcoded in `Main.java`.
+- The default administrator account is currently hardcoded in `SystemInitializer.java`.
 - Data is stored locally in text files instead of a database.
 - Only one administrator account is created at startup.
-- Transfer fallback behavior may assign a student to a compatible available room even if the exact requested type is unavailable.
-- Saving is atomic per file, but the three data files are not updated as one single transaction.
-- Screenshot files are not yet included in the repository.
+- Room transfers require an exact match with the requested room type; approval fails when no matching room is available.
+- Saving is atomic per file, but the four data files are not updated as one single transaction.
 
 ## 13. Future Improvements
 
@@ -216,7 +218,7 @@ Screenshots of the running GUI can be placed inside the `screenshots/` folder an
 - Implement password hashing instead of plain-text password storage.
 - Support multiple administrator accounts with configurable permissions.
 - Generate reports for room occupancy and transfer history.
-- Improve transfer rules to support strict requested-room-type matching.
+- Allow configurable transfer policies beyond strict room-type matching.
 - Use a standard testing framework such as JUnit.
 - Add search and filtering features for students and rooms.
 - Add exportable room occupancy and management reports.

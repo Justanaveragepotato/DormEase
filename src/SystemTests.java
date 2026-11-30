@@ -1,4 +1,3 @@
-import java.io.*;
 import java.nio.file.*;
 import java.util.*;
 
@@ -34,6 +33,10 @@ public class SystemTests {
         testFullUserFlow();
         testInvalidInputDoesNotCorrupt();
         testConfiguredDataDirAndAtomicSave();
+        testWaitingListPersistence();
+        testUnavailableRoomAssignmentRestored();
+        testExactTransferMatching();
+        testSharedInitializerWaitingListPersistence();
 
         System.out.println("\nRESULT " + passed + " passed, " + failed + " failed");
         if (failed > 0) {
@@ -218,6 +221,194 @@ public class SystemTests {
             ok(Files.exists(dir.resolve("transfer_requests.txt")), "transfer file saved in configured dir");
             ok(!Files.exists(dir.resolve("students.txt.tmp")), "no student temp file left behind");
             ok(!Files.exists(dir.resolve("rooms.txt.tmp")), "no room temp file left behind");
+        } finally {
+            System.clearProperty("dormease.data");
+        }
+    }
+
+    static void testWaitingListPersistence() throws Exception {
+        Path dir = tempDir("waiting");
+
+        ArrayList<Student> students = new ArrayList<>();
+        Student s1 = new Student("S001", "Ana", "ana", "p", "BSIT", "2nd", "Double");
+        Student s2 = new Student("S002", "Bryan", "bryan", "p", "BSIT", "2nd", "Double");
+        students.add(s1);
+        students.add(s2);
+
+        WaitingListManager waitingList = new WaitingListManager();
+        waitingList.addToWaitingList(s1);
+        waitingList.addToWaitingList(s2);
+        ok(waitingList.removeFromWaitingList(s1), "waiting-list removal succeeds");
+
+        FileManager fileManager = new FileManager(dir.toFile());
+        fileManager.saveData(
+            students,
+            new RoomManager(),
+            new TransferRequestManager(),
+            waitingList
+        );
+
+        ok(Files.exists(dir.resolve("waiting_list.txt")), "waiting list file is saved");
+
+        ArrayList<Student> loadedStudents = new ArrayList<>();
+        LoginManager loadedLogin = new LoginManager();
+        RoomManager loadedRooms = new RoomManager();
+        TransferRequestManager loadedTransfers = new TransferRequestManager();
+        WaitingListManager loadedWaiting = new WaitingListManager();
+
+        new FileManager(dir.toFile()).loadData(
+            loadedStudents,
+            loadedRooms,
+            loadedLogin,
+            loadedTransfers,
+            loadedWaiting
+        );
+
+        ArrayList<Student> restored =
+            new ArrayList<>(loadedWaiting.getWaitingStudents());
+
+        ok(restored.size() == 1, "removed student is not restored to waiting list");
+        ok(restored.size() == 1 &&
+            "S002".equals(restored.get(0).getUserId()),
+            "remaining waiting student keeps queue place");
+    }
+
+    static void testUnavailableRoomAssignmentRestored() throws Exception {
+        Path dir = tempDir("unavailable");
+
+        ArrayList<Student> students = new ArrayList<>();
+        Student student = new Student(
+            "S001", "Juan", "juan", "p", "BSIT", "2nd", "Double"
+        );
+        students.add(student);
+
+        RoomManager roomManager = new RoomManager();
+        Room room = new Room("201", "Double", 1);
+        roomManager.addRoom(room);
+        ok(roomManager.assignRoom(student), "student assigned before room is disabled");
+
+        room.setAvailable(false);
+
+        FileManager fileManager = new FileManager(dir.toFile());
+        fileManager.saveData(
+            students,
+            roomManager,
+            new TransferRequestManager(),
+            new WaitingListManager()
+        );
+
+        ArrayList<Student> loadedStudents = new ArrayList<>();
+        LoginManager loadedLogin = new LoginManager();
+        RoomManager loadedRooms = new RoomManager();
+        TransferRequestManager loadedTransfers = new TransferRequestManager();
+        WaitingListManager loadedWaiting = new WaitingListManager();
+
+        new FileManager(dir.toFile()).loadData(
+            loadedStudents,
+            loadedRooms,
+            loadedLogin,
+            loadedTransfers,
+            loadedWaiting
+        );
+
+        ok(loadedStudents.size() == 1, "assigned student is restored after restart");
+        ok("201".equals(loadedStudents.get(0).getAssignedRoom()),
+            "disabled room assignment is not lost after restart");
+        ok(loadedRooms.findRoom("201").getOccupants().size() == 1,
+            "disabled room keeps its occupant after restart");
+        ok(!loadedRooms.findRoom("201").isRoomEnabled(),
+            "disabled room stays disabled after restart");
+        ok(loadedWaiting.getWaitingStudents().isEmpty(),
+            "assigned student is not requeued after restart");
+    }
+
+    static void testExactTransferMatching() {
+        RoomManager roomManager = new RoomManager();
+        roomManager.addRoom(new Room("401", "Double", 1));
+
+        Room sharedRoom = new Room("402", "Shared", 1);
+        sharedRoom.setAvailable(false);
+        roomManager.addRoom(sharedRoom);
+
+        roomManager.addRoom(new Room("403", "Double", 1));
+
+        Student student = new Student(
+            "S001", "Juan", "juan", "p", "BSIT", "2nd", "Double"
+        );
+
+        ok(roomManager.assignRoom(student), "student assigned to initial room");
+        ok(!roomManager.transferStudent(student, "Shared"),
+            "transfer rejects a requested type with no available room");
+        ok("401".equals(student.getAssignedRoom()),
+            "rejected transfer leaves original room unchanged");
+        ok(roomManager.findRoom("402").getOccupants().isEmpty(),
+            "unavailable requested room is not used");
+        ok(roomManager.transferStudent(student, "Double"),
+            "transfer succeeds when an exact matching room is available");
+        ok("403".equals(student.getAssignedRoom()),
+            "student moves to the exact requested room type");
+    }
+
+    static void testSharedInitializerWaitingListPersistence() throws Exception {
+        Path dir = tempDir("initializer");
+        System.setProperty("dormease.data", dir.toString());
+
+        try {
+            ArrayList<Student> students = new ArrayList<>();
+            LoginManager loginManager = new LoginManager();
+            RoomManager roomManager = new RoomManager();
+            WaitingListManager waitingList = new WaitingListManager();
+            TransferRequestManager transferManager = new TransferRequestManager();
+            FileManager fileManager = new FileManager(dir.toFile());
+
+            ok(SystemInitializer.initialize(
+                students,
+                loginManager,
+                roomManager,
+                waitingList,
+                transferManager,
+                fileManager
+            ) != null, "shared initializer creates first-run data");
+
+            ok(waitingList.getWaitingStudents().size() == 1,
+                "Ana starts on the waiting list");
+
+            Student ana = findStudent(students, "S003");
+            ok(ana != null && waitingList.removeFromWaitingList(ana),
+                "Ana can be removed from the waiting list");
+
+            fileManager.saveData(
+                students,
+                roomManager,
+                transferManager,
+                waitingList
+            );
+
+            ArrayList<Student> loadedStudents = new ArrayList<>();
+            LoginManager loadedLogin = new LoginManager();
+            RoomManager loadedRooms = new RoomManager();
+            WaitingListManager loadedWaiting = new WaitingListManager();
+            TransferRequestManager loadedTransfers = new TransferRequestManager();
+
+            ok(SystemInitializer.initialize(
+                loadedStudents,
+                loadedLogin,
+                loadedRooms,
+                loadedWaiting,
+                loadedTransfers,
+                new FileManager(dir.toFile())
+            ) != null, "shared initializer reloads saved data");
+
+            ok(loadedWaiting.getWaitingStudents().isEmpty(),
+                "removed Ana stays off the waiting list after restart");
+
+            Student loadedAna = findStudent(loadedStudents, "S003");
+            ok(loadedAna != null &&
+                "Not Assigned".equals(loadedAna.getAssignedRoom()),
+                "Ana remains unassigned after restart");
+            ok(loadedRooms.findRoom("101").getOccupants().size() == 2,
+                "assigned students are still restored after restart");
+
         } finally {
             System.clearProperty("dormease.data");
         }
