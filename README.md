@@ -49,7 +49,7 @@ DormEase addresses these problems by providing a centralized management system t
 
 - Unified login system for administrators and students.
 - Separate administrator and student dashboards.
-- Optional Java Swing graphical user interface with tables and an activity log.
+- Java Swing graphical interface with dashboard summary cards, styled tables, and a collapsible activity log.
 - Student registration, viewing, editing, and deletion.
 - Room registration, editing, deletion, and availability management.
 - Automatic room assignment based on preferred room type.
@@ -191,7 +191,11 @@ Screenshots of the running GUI are included in the `screenshots/` folder and ref
 
 ### Administrator Dashboard
 
-![Administrator Dashboard](screenshots/AdminDashboard/AdminRoomPage.png)
+![Administrator Dashboard](screenshots/AdminDashboard/AdminOverview.png)
+
+### Room Management
+
+![Room Management](screenshots/AdminDashboard/AdminRoomPage.png)
 
 ### Student Dashboard
 
